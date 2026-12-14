@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>震源機制球 Focal Mechanism</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;background:#14101d;color:#f0eaf8;line-height:1.55}
+header{padding:28px 18px 8px;max-width:1120px;margin:auto}h1{margin:0;font-size:clamp(26px,5vw,42px)}h1 span{color:#c9a7ff}
+.sub{color:#bcaed4;max-width:850px}main{max-width:1120px;margin:auto;padding:10px 18px 30px;display:grid;grid-template-columns:330px 1fr;gap:16px}
+@media(max-width:840px){main{grid-template-columns:1fr}}
+.card{background:#1e1830;border:1px solid #372c55;border-radius:16px;padding:16px}h2{font-size:18px;margin:0 0 12px;color:#c9a7ff}
+label{display:block;font-size:14px;margin:13px 0 3px}label b{float:right;color:#ffd166}
+input[type=range]{width:100%;accent-color:#9b6bff}button{background:#2a2145;color:#f0eaf8;border:1px solid #4a3a78;border-radius:9px;padding:8px 10px;cursor:pointer}
+.presets{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+canvas{width:100%;height:auto;background:#171228;border-radius:12px;border:1px solid #372c55}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:640px){.two{grid-template-columns:1fr}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+.stat{background:#171228;border:1px solid #322757;border-radius:12px;padding:10px}.stat div{font-size:19px;font-weight:700}.stat span{font-size:12px;color:#a794c4}
+table{width:100%;border-collapse:collapse;font-size:13px;font-family:ui-monospace,monospace}
+td,th{border-bottom:1px solid #322757;padding:5px;text-align:right}td:first-child,th:first-child{text-align:left}
+.note{color:#a794c4;font-size:13px}footer{max-width:1120px;margin:auto;padding:0 18px 34px;color:#8d7cae;font-size:13px}
+.eq{font-family:ui-monospace,monospace;background:#171228;border-radius:10px;padding:12px;overflow-x:auto;white-space:nowrap;color:#e2d4ff}
+</style></head><body>
+<header><h1>⚫⚪ 震源機制球 <span>Focal Mechanism</span></h1>
+<p class="sub">由斷層走向（strike）、傾角（dip）、滑移角（rake）建立雙力偶（double-couple）矩張量，計算 P／T／B 軸，並把初動極性以等角（stereographic）下半球投影畫成沙灘球（beachball）：深色為壓縮象限、淺色為張裂象限。</p></header>
+<main>
+<section class="card"><h2>斷層參數</h2>
+<label>走向 strike φ <b id="v-strike"></b></label><input id="strike" type="range" min="0" max="359" step="1" value="30">
+<label>傾角 dip δ <b id="v-dip"></b></label><input id="dip" type="range" min="1" max="90" step="1" value="45">
+<label>滑移角 rake λ <b id="v-rake"></b></label><input id="rake" type="range" min="-180" max="180" step="1" value="90">
+<label>規模 Mw（矩量換算） <b id="v-mw"></b></label><input id="mw" type="range" min="3" max="9.5" step="0.1" value="6.5">
+<div class="presets">
+<button data-p="thrust">↗️ 逆斷層</button><button data-p="normal">↘️ 正斷層</button>
+<button data-p="strike">↔️ 走向滑移</button><button data-p="oblique">🧭 斜滑移</button></div>
+<p class="note">座標約定（教學模型）：x=北、y=東、z=下。走向自北順時針；rake 自走向方向量起，+90° 為純逆衝、−90° 為純正斷、0°/180° 為走向滑移。</p>
+<div class="eq">M = M₀ (u nᵀ + n uᵀ)，tr(M)=0<br>A(γ) = γᵀ M γ / M₀（輻射圖型）</div>
+<p class="note">n：斷層面法向量；u：滑移向量。交換 n↔u 得到輔助面（auxiliary plane），矩張量不變——沙灘球本身無法分辨哪一面是真斷層。</p>
+</section>
+<section>
+<div class="two">
+<div class="card"><h2>沙灘球（下半球等角投影）</h2><canvas id="ball" width="440" height="440"></canvas>
+<p class="note">● 深色＝初動壓縮（P 波初動向上）、○ 淺色＝張裂。紅 P 軸、藍 T 軸、灰 B 軸；實線為斷層面、虛線為輔助面大圓。N 在上、E 在右。</p></div>
+<div class="card"><h2>3D 斷層幾何（示意）</h2><canvas id="geo" width="440" height="440"></canvas>
+<p class="note">紫色面為斷層面，黃箭頭為上盤滑移方向，紅／藍箭頭為 P／T 軸（等角投影前之三維方向，示意比例）。</p></div>
+</div>
+<div class="card" style="margin-top:16px"><h2>判讀</h2>
+<div id="kind" style="font-size:20px;font-weight:700;color:#ffd166"></div>
+<div class="grid" style="margin-top:10px">
+<div class="stat"><span>P 軸（方位／傾伏）</span><div id="paxis">–</div></div>
+<div class="stat"><span>T 軸（方位／傾伏）</span><div id="taxis">–</div></div>
+<div class="stat"><span>B（null）軸</span><div id="baxis">–</div></div>
+<div class="stat"><span>輔助面 strike/dip/rake</span><div id="aux">–</div></div>
+<div class="stat"><span>純量矩 M₀</span><div id="m0">–</div></div>
+<div class="stat"><span>雙力偶成分</span><div>100 %</div></div>
+</div></div>
+<div class="card" style="margin-top:16px"><h2>矩張量 M/M₀（北、東、下）與特徵值</h2>
+<table id="mtable"></table>
+<p class="note" id="eig"></p></div>
+<div class="card" style="margin-top:16px"><h2>範例測站初動極性（示意射線）</h2>
+<table id="stations"><thead><tr><th>測站</th><th>方位角</th><th>離源角*</th><th>輻射振幅 A</th><th>初動</th></tr></thead><tbody></tbody></table>
+<p class="note">*離源角自向下垂直量起（0°=直下、90°=水平）。測站為示意範例，非真實觀測資料。</p></div>
+</section></main>
+<footer>免責聲明：本網站為非營利教育用途，內容為雙力偶震源教學模型與示意範例，未含速度構造、射線追蹤與非雙力偶成分，不構成地震分析或防災依據；地震資訊請以中央氣象署等官方機構發布為準。</footer>
+<script>
+"use strict";
+var D=Math.PI/180;
+function vectors(strike,dip,rake){
+  var ph=strike*D,de=dip*D,la=rake*D;
+  var s=[Math.cos(ph),Math.sin(ph),0];                       // strike direction (N,E,down)
+  var d=[-Math.cos(de)*Math.sin(ph),Math.cos(de)*Math.cos(ph),Math.sin(de)]; // down-dip
+  var n=[-Math.sin(de)*Math.sin(ph),Math.sin(de)*Math.cos(ph),-Math.cos(de)]; // fault normal (up)
+  var u=[0,1,2].map(function(i){return Math.cos(la)*s[i]-Math.sin(la)*d[i];}); // slip (hanging wall)
+  return {s:s,d:d,n:n,u:u};
+}
+function momentTensor(strike,dip,rake){
+  var v=vectors(strike,dip,rake),M=[];
+  for(var i=0;i<3;i++){M.push([]);for(var j=0;j<3;j++)M[i].push(v.u[i]*v.n[j]+v.n[i]*v.u[j]);}
+  return M; // normalized by M0
+}
+function eigenSym3(Ain){ // Jacobi rotations
+  var A=Ain.map(function(r){return r.slice();});
+  var V=[[1,0,0],[0,1,0],[0,0,1]];
+  for(var sweep=0;sweep<100;sweep++){
+    var off=Math.sqrt(A[0][1]*A[0][1]+A[0][2]*A[0][2]+A[1][2]*A[1][2]);
+    if(off<1e-12)break;
+    [[0,1],[0,2],[1,2]].forEach(function(pq){
+      var p=pq[0],q=pq[1];
+      if(Math.abs(A[p][q])<1e-15)return;
+      var theta=0.5*Math.atan2(2*A[p][q],A[q][q]-A[p][p]);
+      var c=Math.cos(theta),s=Math.sin(theta);
+      for(var k=0;k<3;k++){
+        var akp=A[k][p],akq=A[k][q];
+        A[k][p]=c*akp-s*akq;A[k][q]=s*akp+c*akq;}
+      for(var k2=0;k2<3;k2++){
+        var apk=A[p][k2],aqk=A[q][k2];
+        A[p][k2]=c*apk-s*aqk;A[q][k2]=s*apk+c*aqk;}
+      for(var k3=0;k3<3;k3++){
+        var vkp=V[k3][p],vkq=V[k3][q];
+        V[k3][p]=c*vkp-s*vkq;V[k3][q]=s*vkp+c*vkq;}
+    });
+  }
+  var idx=[0,1,2].sort(function(a,b){return A[b][b]-A[a][a];});
+  return idx.map(function(i){return{value:A[i][i],
+    vector:[V[0][i],V[1][i],V[2][i]]};});
+}
+function rayDir(azDeg,takeoffDeg){ // takeoff from downward vertical
+  var az=azDeg*D,i=takeoffDeg*D;
+  return [Math.sin(i)*Math.cos(az),Math.sin(i)*Math.sin(az),Math.cos(i)];
+}
+function radiation(M,gamma){
+  var a=0;for(var i=0;i<3;i++)for(var j=0;j<3;j++)a+=gamma[i]*M[i][j]*gamma[j];return a;
+}
+function projectLower(gamma){ // stereographic, centre=down, rim=horizontal; flip to lower hemisphere
+  var g=gamma.slice();
+  if(g[2]<0)g=g.map(function(v){return -v;});
+  var i=Math.acos(Math.max(-1,Math.min(1,g[2]))); // from down axis
+  var r=Math.tan(i/2); // rim r=1 at i=90°
+  var az=Math.atan2(g[1],g[0]);
+  return {x:r*Math.sin(az),y:-r*Math.cos(az),r:r,az:az/D,plunge:90-i/D};
+}
+function axisAzPlunge(v){ // report with plunge >=0 (pointing down-ish)
+  var g=v.slice(); if(g[2]<0)g=g.map(function(x){return -x;});
+  var az=(Math.atan2(g[1],g[0])/D+360)%360;
+  var plunge=Math.asin(Math.max(-1,Math.min(1,g[2])))/D;
+  return {az:az,plunge:plunge};
+}
+function sdrFromNU(n,u){
+  var dip=Math.acos(Math.max(-1,Math.min(1,-n[2])))/D;
+  var strike=(Math.atan2(-n[0],n[1])/D+360)%360;
+  var v=vectors(strike,dip,0);
+  var rake=Math.atan2(-(u[0]*v.d[0]+u[1]*v.d[1]+u[2]*v.d[2]),
+                       u[0]*v.s[0]+u[1]*v.s[1]+u[2]*v.s[2])/D;
+  return {strike:strike,dip:dip,rake:rake};
+}
+function auxPlane(strike,dip,rake){
+  var v=vectors(strike,dip,rake);
+  var n2=v.u.slice(),u2=v.n.slice();
+  if(n2[2]>0){n2=n2.map(function(x){return -x;});u2=u2.map(function(x){return -x;});}
+  return sdrFromNU(n2,u2);
+}
+function classify(dip,rake){
+  var a=Math.abs(((rake+180)%360+360)%360-180);
+  if(rake>45&&rake<135)return"逆斷層型（thrust / reverse）";
+  if(rake<-45&&rake>-135)return"正斷層型（normal）";
+  if(a<45||a>135)return"走向滑移型（strike-slip）";
+  return"斜滑移型（oblique）";
+}
+function scalarMoment(mw){return Math.pow(10,1.5*mw+9.1);} // N·m
+function solve(o){
+  o=Object.assign({strike:30,dip:45,rake:90,mw:6.5},o||{});
+  var M=momentTensor(o.strike,o.dip,o.rake),eig=eigenSym3(M),v=vectors(o.strike,o.dip,o.rake);
+  return {M:M,eig:eig,T:eig[0],B:eig[1],P:eig[2],vectors:v,
+    aux:auxPlane(o.strike,o.dip,o.rake),kind:classify(o.dip,o.rake),
+    M0:scalarMoment(o.mw),opts:o};
+}
+function $(id){return document.getElementById(id);}
+function fmtAxis(v){var a=axisAzPlunge(v);return a.az.toFixed(0)+"° / "+a.plunge.toFixed(0)+"°";}
+function drawBall(r){
+  var c=$("ball");if(!c||!c.getContext)return;var x=c.getContext("2d");if(!x)return;
+  var W=c.width,cx=W/2,cy=W/2,R=W/2-26;
+  x.clearRect(0,0,W,W);
+  // pixel-fill quadrants via ImageData when available
+  try{
+    var img=x.createImageData(W,W),data=img.data;
+    for(var py=0;py<W;py++)for(var px=0;px<W;px++){
+      var dx=(px-cx)/R,dy=(py-cy)/R,rr=Math.sqrt(dx*dx+dy*dy),o=(py*W+px)*4;
+      if(rr>1){data[o+3]=0;continue;}
+      var i=2*Math.atan(rr),az=Math.atan2(dx,-dy);
+      var g=[Math.sin(i)*Math.cos(az),Math.sin(i)*Math.sin(az),Math.cos(i)];
+      var comp=radiation(r.M,g)>0;
+      data[o]=comp?38:238;data[o+1]=comp?30:232;data[o+2]=comp?64:248;data[o+3]=255;
+    }
+    x.putImageData(img,0,0);
+  }catch(e){/* headless fallback: outline only */}
+  x.strokeStyle="#c9a7ff";x.lineWidth=2;x.beginPath();x.arc(cx,cy,R,0,7);x.stroke();x.lineWidth=1;
+  x.fillStyle="#bcaed4";x.font="bold 15px system-ui";
+  x.fillText("N",cx-5,20);x.fillText("E",W-22,cy+5);x.fillText("S",cx-5,W-8);x.fillText("W",8,cy+5);
+  function greatCircle(normal,color,dash){
+    // basis in plane perpendicular to normal
+    var a=Math.abs(normal[2])<0.9?[0,0,1]:[1,0,0];
+    var e1=[normal[1]*a[2]-normal[2]*a[1],normal[2]*a[0]-normal[0]*a[2],normal[0]*a[1]-normal[1]*a[0]];
+    var L=Math.hypot(e1[0],e1[1],e1[2]);e1=e1.map(function(v){return v/L;});
+    var e2=[normal[1]*e1[2]-normal[2]*e1[1],normal[2]*e1[0]-normal[0]*e1[2],normal[0]*e1[1]-normal[1]*e1[0]];
+    x.strokeStyle=color;x.setLineDash(dash||[]);x.beginPath();var started=false;
+    for(var t=0;t<=360;t+=2){var th=t*D;
+      var g=[0,1,2].map(function(i){return Math.cos(th)*e1[i]+Math.sin(th)*e2[i];});
+      if(g[2]<-0.001){started=false;continue;}
+      var p=projectLower(g),px=cx+p.x*R,py=cy+p.y*R;
+      if(!started){x.moveTo(px,py);started=true;}else x.lineTo(px,py);}
+    x.stroke();x.setLineDash([]);
+  }
+  greatCircle(r.vectors.n,"#ffd166",[]);
+  greatCircle(r.vectors.u,"#ffd166",[6,5]);
+  function axis(v,color,label){
+    var p=projectLower(v),px=cx+p.x*R,py=cy+p.y*R;
+    x.fillStyle=color;x.beginPath();x.arc(px,py,7,0,7);x.fill();
+    x.strokeStyle="#171228";x.stroke();
+    x.fillStyle=color;x.font="bold 15px system-ui";x.fillText(label,px+10,py+5);
+  }
+  axis(r.P.vector,"#ff5d5d","P");axis(r.T.vector,"#4db2ff","T");axis(r.B.vector,"#9a9a9a","B");
+}
+function drawGeo(r){
+  var c=$("geo");if(!c||!c.getContext)return;var x=c.getContext("2d");if(!x)return;
+  var W=c.width;x.clearRect(0,0,W,W);x.font="13px system-ui";
+  // isometric: screen = origin + E*ex + N*ey + Up*ez ; coords (N,E,down)
+  var ox=W/2,oy=W*0.58,S=W*0.30;
+  function proj(p){return[ox+S*(p[1]*0.87-p[0]*0.87),oy+S*(p[1]*0.5+p[0]*0.5+p[2]*1.0)];}
+  function line(a,b,color,w){var A=proj(a),B=proj(b);x.strokeStyle=color;x.lineWidth=w||1.5;
+    x.beginPath();x.moveTo(A[0],A[1]);x.lineTo(B[0],B[1]);x.stroke();x.lineWidth=1;}
+  function arrow(a,b,color,label){line(a,b,color,2.5);var B=proj(b);
+    x.fillStyle=color;x.beginPath();x.arc(B[0],B[1],4,0,7);x.fill();
+    if(label)x.fillText(label,B[0]+7,B[1]-4);}
+  // ground grid
+  x.strokeStyle="#322757";
+  for(var g=-1;g<=1;g+=0.5){line([g,-1,0],[g,1,0],"#322757",1);line([-1,g,0],[1,g,0],"#322757",1);}
+  arrow([0,0,0],[1.15,0,0],"#bcaed4","N");arrow([0,0,0],[0,1.15,0],"#bcaed4","E");
+  arrow([0,0,0],[0,0,-1.0],"#bcaed4","上");
+  // fault rectangle: centre origin, along strike s and down-dip d
+  var s=r.vectors.s,d=r.vectors.d;
+  var corners=[[-0.85,-0.55],[0.85,-0.55],[0.85,0.75],[-0.85,0.75]].map(function(ab){
+    return[0,1,2].map(function(i){return ab[0]*s[i]+ab[1]*d[i];});});
+  x.fillStyle="rgba(155,107,255,.38)";x.strokeStyle="#c9a7ff";x.beginPath();
+  corners.forEach(function(p,i){var q=proj(p);if(i===0)x.moveTo(q[0],q[1]);else x.lineTo(q[0],q[1]);});
+  x.closePath();x.fill();x.stroke();
+  // strike line on surface
+  line(s.map(function(v){return -v;}),s,"#ffd166",2);
+  var u=r.vectors.u;
+  arrow([0,0,0],u.map(function(v){return v*0.8;}),"#ffd166","滑移 u");
+  arrow([0,0,0],r.vectors.n.map(function(v){return v*0.7;}),"#8fe3a8","法向 n");
+  var pv=r.P.vector.slice();if(pv[2]>0)pv=pv.map(function(v){return -v;});
+  var tv=r.T.vector.slice();if(tv[2]>0)tv=tv.map(function(v){return -v;});
+  arrow([0,0,0],pv.map(function(v){return v*0.85;}),"#ff5d5d","P");
+  arrow([0,0,0],tv.map(function(v){return v*0.85;}),"#4db2ff","T");
+}
+var STATIONS=[["STA-A",20,35],["STA-B",80,55],["STA-C",140,70],["STA-D",200,40],
+ ["STA-E",260,65],["STA-F",320,50],["STA-G",45,85],["STA-H",225,85]];
+var last=null;
+function update(){
+  var o={strike:+$("strike").value,dip:+$("dip").value,rake:+$("rake").value,mw:+$("mw").value};
+  $("v-strike").textContent=o.strike+"°";$("v-dip").textContent=o.dip+"°";
+  $("v-rake").textContent=o.rake+"°";$("v-mw").textContent="Mw "+o.mw.toFixed(1);
+  var r=solve(o);last=r;
+  $("kind").textContent=r.kind;
+  $("paxis").textContent=fmtAxis(r.P.vector);$("taxis").textContent=fmtAxis(r.T.vector);
+  $("baxis").textContent=fmtAxis(r.B.vector);
+  $("aux").textContent=[r.aux.strike,r.aux.dip,r.aux.rake].map(function(v){return v.toFixed(0)+"°";}).join(" / ");
+  $("m0").textContent=r.M0.toExponential(2)+" N·m";
+  var names=["北 N","東 E","下 D"];
+  $("mtable").innerHTML="<tr><th></th><th>N</th><th>E</th><th>D</th></tr>"+r.M.map(function(row,i){
+    return"<tr><td>"+names[i]+"</td>"+row.map(function(v){return"<td>"+v.toFixed(3)+"</td>";}).join("")+"</tr>";}).join("");
+  $("eig").textContent="特徵值 λ = "+r.eig.map(function(e){return e.value.toFixed(3);}).join(", ")+
+    "（×M₀；理論值 +1, 0, −1，跡為 0）";
+  $("stations").querySelector("tbody").innerHTML=STATIONS.map(function(st){
+    var a=radiation(r.M,rayDir(st[1],st[2]));
+    return"<tr><td>"+st[0]+"</td><td>"+st[1]+"°</td><td>"+st[2]+"°</td><td>"+a.toFixed(2)+
+      "</td><td>"+(a>0.02?"▲ 壓縮":a<-0.02?"▽ 張裂":"· 節面附近")+"</td></tr>";}).join("");
+  drawBall(r);drawGeo(r);
+}
+["strike","dip","rake","mw"].forEach(function(id){$(id).addEventListener("input",update);});
+var PRESETS={thrust:{strike:30,dip:45,rake:90},normal:{strike:30,dip:60,rake:-90},
+ strike:{strike:30,dip:90,rake:0},oblique:{strike:120,dip:55,rake:35}};
+document.querySelectorAll("[data-p]").forEach(function(b){b.addEventListener("click",function(){
+  var p=PRESETS[b.getAttribute("data-p")];Object.keys(p).forEach(function(k){$(k).value=p[k];});update();});});
+update();
+window.__app={vectors:vectors,momentTensor:momentTensor,eigenSym3:eigenSym3,rayDir:rayDir,
+ radiation:radiation,projectLower:projectLower,axisAzPlunge:axisAzPlunge,sdrFromNU:sdrFromNU,
+ auxPlane:auxPlane,classify:classify,scalarMoment:scalarMoment,solve:solve,
+ getLast:function(){return last;}};
+</script></body></html>
